@@ -2,11 +2,13 @@
 The window is only in the file name; add it to the caption by hand.
 
     python plots/TPR.py   ->  figures/TPR/TPR_cusum_window_<N>ms.{svg,pdf}
+                              figures/TPR/TPR_heatmap.{svg,pdf} (all windows x burst lengths, same style as the fidelity heatmaps)
 """
 import matplotlib.pyplot as plt
 import pandas as pd
 
 import utils
+from detection_fidelity_heatmaps import overlap_heatmap
 
 INPUT = utils.DATA / "1s-gapped-bursts" / "results.csv"
 
@@ -38,8 +40,14 @@ def tpr_figure(df, window):
     return fig
 
 
+def tpr_heatmap(df):
+    """TPR (%) per (CUSUM window, burst length): mean of detected as 0/100."""
+    return overlap_heatmap(df.assign(tpr_pct=df.detected * 100), "TPR", "tpr_pct")
+
+
 def main():
     df = pd.read_csv(INPUT)
+    utils.save(tpr_heatmap(df), "TPR_heatmap", utils.OUT / "TPR")
     for w in sorted(df.cusum_window_size.unique()):
         utils.save(tpr_figure(df, w), f"TPR_cusum_window_{w}ms", utils.OUT / "TPR")
 
