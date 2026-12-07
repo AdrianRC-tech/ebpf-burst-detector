@@ -6,7 +6,7 @@ Works from any directory; deterministic (re-runs give identical files).
 ```
 pip install -r plots/requirements.txt
 python plots/detection_latency.py   # figures/detection_latency/: one per window + medians.tex (needs booktabs)
-python plots/detection_fidelity_heatmaps.py  # figures/detection_fidelity_heatmaps/: one heatmap per metric (IoU, Coverage, Precision)
+python plots/detection_fidelity_heatmaps.py  # figures/detection_fidelity_heatmaps/: one heatmap per metric (IoU, Coverage, Precision), averaged over detected bursts only; cells where some bursts were missed show d=<number of detected bursts>
 python plots/detection_fidelity_per_burst.py       # figures/detection_fidelity_per_burst/: every detected piece per burst (split bursts marked), one per window and burst length
 python plots/TPR.py                 # figures/TPR/: one per window + TPR_heatmap (all windows)
 python plots/shortly_gapped_burst_resolution_heatmaps.py  # figures/shortly_gapped_burst_resolution_heatmaps/: one heatmap per gap (50/100/250/400 ms)

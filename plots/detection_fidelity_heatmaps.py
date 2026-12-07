@@ -1,4 +1,5 @@
 """Detection fidelity heatmaps: mean IoU, coverage and precision of the detected [onset, drain] interval vs the real burst (1 s gap).
+Averaged over detected bursts only (detection itself is the TPR heatmap); cells with misses show d = detected bursts.
 
     python plots/detection_fidelity_heatmaps.py
       ->  figures/detection_fidelity_heatmaps/detection_fidelity_heatmaps_{IoU,Coverage,Precision}.{svg,pdf}
@@ -16,23 +17,32 @@ INPUT = utils.DATA / "1s-gapped-bursts" / "results.csv"
 METRICS = (("IoU", "iou_pct"), ("Coverage", "coverage_pct"), ("Precision", "precision_pct"))
 
 
-def overlap_heatmap(df, label, col):
-    """Mean of one metric (%) per (CUSUM window, burst length); missed bursts count as 0. One figure per metric."""
+def overlap_heatmap(df, label, col, detected_only=False):
+    """Mean of one metric (%) per (CUSUM window, burst length). One figure per metric.
+    detected_only: average over detected bursts only and label cells with misses "d=<detected>"; else missed count as 0."""
     utils.apply()
     df = with_precision(df)
+    if detected_only:
+        df[col] = df[col].mask(df.missed)
     ws = sorted(df.cusum_window_size.unique())
     bs = sorted(df.burst_window_size.unique())
     fig, ax = plt.subplots(figsize=utils.PAPER_FIGSIZE)
     grid = df.pivot_table(index="cusum_window_size", columns="burst_window_size", values=col,
                           aggfunc="mean").reindex(index=ws, columns=bs)
+    d = df.pivot_table(index="cusum_window_size", columns="burst_window_size", values=col,
+                       aggfunc="count").reindex(index=ws, columns=bs)
+    n = df.groupby(["cusum_window_size", "burst_window_size"]).size().unstack().reindex(index=ws, columns=bs)
     im = ax.imshow(grid.to_numpy(dtype=float), vmin=0, vmax=100, cmap="Blues", aspect="auto")
     for i, w in enumerate(ws):
         for j, b in enumerate(bs):
             v = grid.loc[w, b]
             if np.isnan(v):
                 continue
-            ax.text(j, i, f"{v:.0f}", ha="center", va="center", fontsize=8.5,
-                    color="white" if v > 60 else "black")
+            color = "white" if v > 60 else "black"
+            partial = d.loc[w, b] < n.loc[w, b]
+            ax.text(j, i - (0.13 if partial else 0), f"{v:.0f}", ha="center", va="center", fontsize=8.5, color=color)
+            if partial:
+                ax.text(j, i + 0.27, f"d={int(d.loc[w, b])}", ha="center", va="center", fontsize=5.5, color=color)
     ax.set_xticks(range(len(bs)), [str(b) for b in bs])
     ax.set_yticks(range(len(ws)), [str(w) for w in ws])
     ax.tick_params(labelsize=8)
@@ -50,7 +60,7 @@ def overlap_heatmap(df, label, col):
 def main():
     df = pd.read_csv(INPUT)
     for label, col in METRICS:
-        utils.save(overlap_heatmap(df, label, col), f"{NAME}_{label}", OUT)
+        utils.save(overlap_heatmap(df, label, col, detected_only=True), f"{NAME}_{label}", OUT)
 
 
 if __name__ == "__main__":
