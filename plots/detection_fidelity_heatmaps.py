@@ -32,15 +32,17 @@ def overlap_heatmap(df, label, col, detected_only=False):
     d = df.pivot_table(index="cusum_window_size", columns="burst_window_size", values=col,
                        aggfunc="count").reindex(index=ws, columns=bs)
     n = df.groupby(["cusum_window_size", "burst_window_size"]).size().unstack().reindex(index=ws, columns=bs)
-    im = ax.imshow(grid.to_numpy(dtype=float), vmin=0, vmax=100, cmap="Blues", aspect="auto")
+    cmap = plt.get_cmap("Blues").copy()
+    cmap.set_bad("0.85")  # d=0: no detected burst to average over, so grey "–" rather than a fake 0 %
+    im = ax.imshow(grid.to_numpy(dtype=float), vmin=0, vmax=100, cmap=cmap, aspect="auto")
     for i, w in enumerate(ws):
         for j, b in enumerate(bs):
             v = grid.loc[w, b]
-            if np.isnan(v):
-                continue
-            color = "white" if v > 60 else "black"
+            if np.isnan(n.loc[w, b]):
+                continue  # cell never run
+            color = "white" if v > 60 else "black"  # NaN > 60 is False: black on grey
             partial = d.loc[w, b] < n.loc[w, b]
-            ax.text(j, i - (0.13 if partial else 0), f"{v:.0f}", ha="center", va="center", fontsize=8.5, color=color)
+            ax.text(j, i - (0.13 if partial else 0), "–" if np.isnan(v) else f"{v:.0f}", ha="center", va="center", fontsize=8.5, color=color)
             if partial:
                 ax.text(j, i + 0.27, f"d={int(d.loc[w, b])}", ha="center", va="center", fontsize=5.5, color=color)
     ax.set_xticks(range(len(bs)), [str(b) for b in bs])
