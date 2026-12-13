@@ -30,21 +30,21 @@ def resolved_per_run(df, runs=None):
 
 
 def gapped_heatmap(df, ws, bs, runs=None):
-    """Mean detected burst intervals per run (text: min-max over reps) per (CUSUM window, burst length), for one inter-burst gap.
+    """Detected burst intervals per run (colour: min over reps; text: min-max over reps) per (CUSUM window, burst length), for one inter-burst gap.
     ws, bs: the rows / columns, shared by all gaps so the figures line up."""
     utils.apply()
     fig, ax = plt.subplots(figsize=utils.PAPER_FIGSIZE)
-    agg = resolved_per_run(df, runs).groupby(["cusum_window_size", "burst_window_size"]).agg(["mean", "min", "max"])
+    agg = resolved_per_run(df, runs).groupby(["cusum_window_size", "burst_window_size"]).agg(["min", "max"])
     grid = np.full((len(ws), len(bs)), np.nan)
     for i, w in enumerate(ws):
         for j, b in enumerate(bs):
             if (w, b) not in agg.index:
                 continue
             r = agg.loc[(w, b)]
-            grid[i, j] = r["mean"]
+            grid[i, j] = r["min"]  # colour = worst run
             label = f"{r['min']:.0f}" if r["min"] == r["max"] else f"{r['min']:.0f}\u2013{r['max']:.0f}"
             ax.text(j + 0.5, i + 0.5, label, ha="center", va="center", fontsize=8.5,
-                    color="white" if r["mean"] > 3.5 else "black")
+                    color="white" if r["min"] > 3.5 else "black")
     mesh = ax.pcolormesh(grid, vmin=0, vmax=TRAIN, cmap="Blues", edgecolors="white", linewidth=0.5)
     ax.invert_yaxis()
     ax.set_xticks(np.arange(len(bs)) + 0.5, [str(b) for b in bs])
@@ -55,7 +55,7 @@ def gapped_heatmap(df, ws, bs, runs=None):
     ax.grid(False)
     cbar = fig.colorbar(mesh, ax=ax, ticks=range(0, TRAIN + 1), pad=0.03)  # colour scale: 0 to 5 bursts
     cbar.ax.tick_params(labelsize=8)
-    cbar.set_label("Mean detected burst intervals", fontsize=8)
+    cbar.set_label("Detected burst intervals", fontsize=8)
     fig.tight_layout()
     return fig
 
