@@ -16,17 +16,25 @@ GAPS = (50, 100, 250, 400)  # inter-burst gap (ms); one input file and one panel
 TRAIN = 5
 
 
-def resolved_per_run(df):
-    """Detected bursts summed per (CUSUM window, burst length, rep)."""
-    return df.groupby(["cusum_window_size", "burst_window_size", "rep"]).detected.sum().astype(int)
+KEY = ["cusum_window_size", "burst_window_size", "rep"]
 
 
-def gapped_heatmap(df, ws, bs):
-    """Mean bursts resolved per run (text: min-max over reps) per (CUSUM window, burst length), for one inter-burst gap.
+def resolved_per_run(df, runs=None):
+    """Detected burst intervals (onset-drain pairs) per (CUSUM window, burst length, rep): scored detections plus, if runs is given,
+    early-backdated ones (n_early). Those overlap the train and characterize it; they only fail the
+    TPR onset tolerance, so here they count as an interval (a merged train reads 1, not 0)."""
+    r = df.groupby(KEY).detected.sum()
+    if runs is not None:
+        r = r.add(runs.set_index(KEY).n_early, fill_value=0)
+    return r.astype(int)
+
+
+def gapped_heatmap(df, ws, bs, runs=None):
+    """Mean detected burst intervals per run (text: min-max over reps) per (CUSUM window, burst length), for one inter-burst gap.
     ws, bs: the rows / columns, shared by all gaps so the figures line up."""
     utils.apply()
     fig, ax = plt.subplots(figsize=utils.PAPER_FIGSIZE)
-    agg = resolved_per_run(df).groupby(["cusum_window_size", "burst_window_size"]).agg(["mean", "min", "max"])
+    agg = resolved_per_run(df, runs).groupby(["cusum_window_size", "burst_window_size"]).agg(["mean", "min", "max"])
     grid = np.full((len(ws), len(bs)), np.nan)
     for i, w in enumerate(ws):
         for j, b in enumerate(bs):
@@ -47,17 +55,18 @@ def gapped_heatmap(df, ws, bs):
     ax.grid(False)
     cbar = fig.colorbar(mesh, ax=ax, ticks=range(0, TRAIN + 1), pad=0.03)  # colour scale: 0 to 5 bursts
     cbar.ax.tick_params(labelsize=8)
-    cbar.set_label("Mean bursts resolved", fontsize=8)
+    cbar.set_label("Mean detected burst intervals", fontsize=8)
     fig.tight_layout()
     return fig
 
 
 def main():
     frames = {g: pd.read_csv(utils.DATA / f"{g}ms-gapped-bursts" / "results.csv") for g in GAPS}
+    runs = {g: pd.read_csv(utils.DATA / f"{g}ms-gapped-bursts" / "runs.csv") for g in GAPS}
     ws = sorted({w for df in frames.values() for w in df.cusum_window_size.unique()})
     bs = sorted({b for df in frames.values() for b in df.burst_window_size.unique()})
     for g, df in frames.items():
-        utils.save(gapped_heatmap(df, ws, bs), f"{NAME}_gap_{g}ms", OUT)
+        utils.save(gapped_heatmap(df, ws, bs, runs[g]), f"{NAME}_gap_{g}ms", OUT)
 
 
 if __name__ == "__main__":
