@@ -11,7 +11,7 @@ python plots/detection_fidelity_per_burst.py       # figures/detection_fidelity_
 python plots/TPR.py                 # figures/TPR/: one per window + TPR_heatmap (all windows)
 python plots/shortly_gapped_burst_resolution_heatmaps.py  # figures/shortly_gapped_burst_resolution_heatmaps/: one heatmap per gap (50/100/250/400 ms)
 python plots/staircase_detection.py  # figures/staircase_detection/: change-point step bars, ΔIoU heatmap, IoU staircase/flat .tex
-python plots/FPR.py                 # figures/FPR/: false alarms/min per window, flat vs drift (data/{flat,drift}-baseline)
+python plots/FPR.py                 # figures/FPR/: false alarms/min per window, flat 2500 rps (data/flat-baseline)
 ```
 
 `utils.py` holds the shared style, nested burst-length axis and `with_precision`.

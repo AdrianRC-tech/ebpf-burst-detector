@@ -1,4 +1,4 @@
-"""False alarms per minute on burst-free load, per CUSUM window: flat 2500 rps vs drifting 2500 -> 3000 -> 2500 rps (+-8% wander).
+"""False alarms per minute on flat 2500 rps burst-free load, per CUSUM window.
 One 15 min rep per bar, annotated with its rate; a 0 means < ~0.2/min (95 %), not a proven zero.
 
     python plots/FPR.py   ->  figures/FPR/FPR.{svg,pdf}
@@ -8,7 +8,7 @@ import pandas as pd
 
 import utils
 
-SCENARIOS = (("flat-baseline", "Flat 2500 rps", utils.ONSET), ("drift-baseline", "Drift 2500-3000 rps", utils.DRAIN))
+INPUT = utils.DATA / "flat-baseline" / "runs.csv"
 
 
 def fp_per_min(runs):
@@ -20,32 +20,26 @@ def fp_per_min(runs):
     return out
 
 
-def fpr_figure(tables):
+def fpr_figure(table):
     utils.apply()
     fig, ax = plt.subplots(figsize=utils.PAPER_FIGSIZE)
-    windows = sorted({w for t in tables.values() for w in t})
-    for k, (camp, label, color) in enumerate(SCENARIOS):
-        for i, w in enumerate(windows):
-            if w not in tables[camp]:
-                continue
-            n, rate = tables[camp][w]
-            x = i + (k - 0.5) * utils.BAR_W
-            ax.bar(x, rate, utils.BAR_W, color=color, alpha=0.7, zorder=2, label=label if i == 0 else None)
-            ax.annotate(f"{rate:.2g}", (x, rate), xytext=(0, 2), textcoords="offset points",
-                        ha="center", va="bottom", rotation=90, fontsize=6.5)
+    windows = sorted(table)
+    for i, w in enumerate(windows):
+        rate = table[w][1]
+        ax.bar(i, rate, 0.6, color=utils.ONSET, alpha=0.7, zorder=2)
+        ax.annotate(f"{rate:.2g}", (i, rate), xytext=(0, 2), textcoords="offset points",
+                    ha="center", va="bottom", fontsize=6.5)
     ax.set_xticks(range(len(windows)), [str(w) for w in windows])
     ax.set_xlabel("CUSUM window (ms)")
     ax.set_ylabel("False alarms per minute")
-    ax.set_ylim(0, max(r for t in tables.values() for _, r in t.values()) * 1.3)
+    ax.set_ylim(0, max(r for _, r in table.values()) * 1.2 or 1)
     ax.grid(axis="x", visible=False)
-    ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     return fig
 
 
 def main():
-    tables = {c: fp_per_min(pd.read_csv(utils.DATA / c / "runs.csv")) for c, _, _ in SCENARIOS}
-    utils.save(fpr_figure(tables), "FPR", utils.OUT / "FPR")
+    utils.save(fpr_figure(fp_per_min(pd.read_csv(INPUT))), "FPR", utils.OUT / "FPR")
 
 
 if __name__ == "__main__":
