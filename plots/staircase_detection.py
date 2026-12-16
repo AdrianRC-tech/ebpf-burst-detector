@@ -6,8 +6,8 @@
           figures/staircase_detection/staircase_detection_iou_delta.{svg,pdf} mean IoU, staircase - flat
           figures/staircase_detection/staircase_detection_iou.tex             mean IoU, staircase / flat (booktabs)
 
-IoU is the mean per cell with missed bursts counted as 0, as in detection_fidelity_heatmaps.py. Caption reference:
-missing step 1 caps IoU near 67 %, missing steps 1-2 near 33 %. A staircase carries 2/3 of a flat burst's excess bytes.
+IoU is the mean over detected bursts only, as in detection_fidelity_heatmaps.py (misses are in the step figures).
+Caption reference: missing step 1 caps IoU near 67 %, missing steps 1-2 near 33 %. A staircase carries 2/3 of a flat burst's excess bytes.
 """
 import matplotlib.pyplot as plt
 import numpy as np
@@ -54,7 +54,9 @@ def iou_grid(stair, flat):
     """(ws, bs, stair mean IoU, flat mean IoU) on the staircase's (window, length) grid; flat cells absent -> NaN."""
     ws = sorted(stair.cusum_window_size.unique())
     bs = sorted(stair.burst_window_size.unique())
-    g = lambda d: with_precision(d).pivot_table(index="cusum_window_size", columns="burst_window_size",
+    # detected bursts only, as in detection_fidelity_heatmaps.py; misses show in the step figures
+    det = lambda d: (lambda x: x.assign(iou_pct=x.iou_pct.mask(x.missed)))(with_precision(d))
+    g = lambda d: det(d).pivot_table(index="cusum_window_size", columns="burst_window_size",
                                                 values="iou_pct", aggfunc="mean").reindex(index=ws, columns=bs)
     return ws, bs, g(stair), g(flat)
 
@@ -64,13 +66,25 @@ def delta_heatmap(stair, flat):
     utils.apply()
     ws, bs, s, f = iou_grid(stair, flat)
     d = (s - f).to_numpy(dtype=float)
+    # d = detected staircase bursts (flat counts are in the Scenario 1 heatmaps), labelled when below the bursts run.
+    cnt = lambda x: x.assign(det=x.iou_pct.notna()).pivot_table(
+        index="cusum_window_size", columns="burst_window_size", values="det", aggfunc="sum").reindex(index=ws, columns=bs)
+    n = stair.groupby(["cusum_window_size", "burst_window_size"]).size().unstack().reindex(index=ws, columns=bs)
+    nd = cnt(stair).to_numpy(dtype=float)
     fig, ax = plt.subplots(figsize=utils.PAPER_FIGSIZE)
-    im = ax.imshow(d, vmin=-50, vmax=50, cmap="RdBu", aspect="auto")
+    cmap = plt.get_cmap("RdBu").copy()
+    cmap.set_bad("0.85")  # d=0 on either side: no difference to show, grey "–" as in detection_fidelity_heatmaps.py
+    im = ax.imshow(d, vmin=-50, vmax=50, cmap=cmap, aspect="auto")
     for i in range(len(ws)):
         for j in range(len(bs)):
-            if not np.isnan(d[i, j]):
-                ax.text(j, i, f"{d[i, j]:+.0f}", ha="center", va="center", fontsize=7,
-                        color="white" if abs(d[i, j]) > 30 else "black")
+            v = d[i, j]
+            color = "white" if abs(v) > 30 else "black"  # NaN: black on grey
+            partial = nd[i, j] < n.iloc[i, j]
+            ax.text(j, i - (0.13 if partial else 0), "–" if np.isnan(v) else f"{v:+.0f}", ha="center", va="center",
+                    fontsize=7, color=color)
+            if partial:
+                ax.text(j, i + 0.27, f"d={int(np.nan_to_num(nd[i, j]))}", ha="center", va="center", fontsize=5.5,
+                        color=color)
     ax.set_xticks(range(len(bs)), [str(b) for b in bs])
     ax.set_yticks(range(len(ws)), [str(w) for w in ws])
     ax.tick_params(labelsize=7.5)
@@ -85,8 +99,8 @@ def delta_heatmap(stair, flat):
 
 
 def latex_table(stair, flat):
-    r"""Booktabs table, rows burst lengths, columns CUSUM windows, each cell `staircase / flat` mean IoU (%).
-    '--' = no runs for that cell. Needs \usepackage{booktabs}."""
+    r"""Booktabs table, rows burst lengths, columns CUSUM windows, each cell `staircase / flat` mean IoU (%) over detected bursts.
+    '--' = no detected burst in that cell. Needs \usepackage{booktabs}."""
     ws, bs, s, f = iou_grid(stair, flat)
     k = len(ws)
     num = lambda v: "--" if pd.isna(v) else f"{v:.0f}"
