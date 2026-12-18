@@ -353,7 +353,7 @@ timer path.
 | `mu_0`, `k`, `h` calibration | ~~Offline~~ → **online Welford→EWMA** (§7) | Bootstrap + reproducibility + inspectability; online is a production end-state, not a measurement one. |
 | Online EWMA baseline | ~~Deferred~~ → **implemented** (§7) | Cannot improve detection speed (structural); confounds controlled experiments. |
 | Drain reference | **`mu_burst`**, not `mu_0` | `mu_0` lower sum detects drop-*below*-baseline, not return-*to*-baseline. |
-| `mu_burst` estimation | ~~Snapshot at onset~~ → **bounded EWMA over first `n` burst windows** | Snapshot measured unstable (§3 note); single sample carries ~±100% error at CV = 1.00. |
+| `mu_burst` estimation | **Snapshot of the single onset window** (`mu_burst = delta`, IMPLEMENTED); bounded EWMA over the first `n` burst windows **deferred** | The snapshot is noisy (§3 note: ~±100% error at CV = 1.00), but with `h_drain = m · k_drain` the post-return drain latency is immune to `mu_burst` error (§5: `a` cancels), so the EWMA is not needed for latency. An inflated snapshot (`a > 2`) can still drain during a sustained burst after `m·a/(a−2)` windows; `m` is the guard (§5). |
 | `k_drain` | **Recompute at onset** `= (mu_burst − mu_0)/2` | `k = shift/2`; drain shift is runtime-only. Reusing `k_onset` → drain fires just below the peak → oscillation. **Correctness fix.** |
 | `h_drain` | ~~Fixed~~ → **`m · k_drain`**, computed at onset (IMPLEMENTED, `m = 6` default) | Fixed `h_drain` made dwell time an accident of calibration (§5 note); measured as both premature and stuck drains. `m` unifies both arms onto one shared threshold currency, is already the onset arm's operating point (`h_onset/k = 6.000`), and needs no variance estimate. |
 

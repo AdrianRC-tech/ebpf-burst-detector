@@ -110,8 +110,8 @@ class TestFigures(unittest.TestCase):
         self.assertEqual(len(fig.axes[0].patches), 2)  # one bar per burst size of that window
 
     def test_fpr_figure(self):
-        fig = fpr_figure({"flat-baseline": {25: (0, 0.0), 50: (1, 0.07)}, "drift-baseline": {25: (2, 0.13)}})
-        self.assertEqual(len(fig.axes[0].patches), 3)  # one bar per (scenario, window) present
+        fig = fpr_figure({25: (0, 0.0), 50: (1, 0.07)})
+        self.assertEqual(len(fig.axes[0].patches), 2)  # one bar per window
 
     def test_with_precision(self):
         df = with_precision(frame())
@@ -123,6 +123,9 @@ class TestFigures(unittest.TestCase):
         r = resolved_per_run(frame())
         self.assertEqual(r[(25, 200, 1)], 3)  # 4 bursts, one missed
         self.assertEqual(r[(50, 200, 1)], 4)
+        runs = frame()[["cusum_window_size", "burst_window_size", "rep"]].drop_duplicates().assign(n_early=0)
+        runs.loc[(runs.cusum_window_size == 25) & (runs.burst_window_size == 200) & (runs.rep == 1), "n_early"] = 1
+        self.assertEqual(resolved_per_run(frame(), runs)[(25, 200, 1)], 4)  # early-backdated detection counts
         self.assertEqual(len(gapped_heatmap(frame(), [25, 50], [200, 500]).axes), 2)  # heatmap + colour bar
 
     def test_keeps_sign(self):
