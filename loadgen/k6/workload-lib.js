@@ -19,8 +19,8 @@ export function baseK6Options() {
     // Bodies still cross the wire and are still counted at the netkit peer; this only stops k6
     // from materialising them, which keeps loader-side jitter off the burst edge.
     discardResponseBodies: true,
-    // p(99) is not in k6's default trend set; the capacity probe in docs/experiment-methodology.md
-    // gates on it, so ask for it explicitly.
+    // p(99) is not in k6's default trend set; capacity probes
+    // gate on it, so ask for it explicitly.
     // Request URLs carry per-request query params (coordinates, dates, user ids), and k6 tags
     // every sample with `url` and `name` (defaults to the URL) -> one time series per unique URL,
     // 100k+ in a run. Drop `url` from the system tags; the scripts set `name` to the request kind.

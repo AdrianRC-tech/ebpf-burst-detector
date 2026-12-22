@@ -22,7 +22,7 @@ type Stats struct {
 type SuggestedParams struct {
 	Mu0 uint64
 	K   uint64
-	H   uint64 // onset threshold only; h_drain is derived in-kernel from h_onset/k (see design-decisions-cusum-calibration.md §5-6)
+	H   uint64 // onset threshold only; h_drain is derived in-kernel from h_onset/k
 }
 
 // computeStats computes distribution statistics over a slice of per-window
@@ -132,7 +132,7 @@ func printReport(w io.Writer, s Stats, params SuggestedParams, kMult, hMult floa
 	fmt.Fprintln(w)
 	fmt.Fprintf(w, "  implied m = h-mult / k-mult = %.2f — the drain threshold is derived\n", hMult/kMult)
 	fmt.Fprintln(w, "  in-kernel from this operating point (h_drain = m × k_drain), not emitted")
-	fmt.Fprintln(w, "  as a flag here. See design-decisions-cusum-calibration.md §5-6.")
+	fmt.Fprintln(w, "  as a flag here.")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "=== Static-baseline equivalent (offline reference only) ===")
 	fmt.Fprintln(w, "  burst-detector learns mu/sigma online; these are for offline replays.")

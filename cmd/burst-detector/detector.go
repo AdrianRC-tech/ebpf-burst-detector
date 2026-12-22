@@ -32,7 +32,7 @@ type detector struct {
 
 // baselineTau returns the EWMA memory tau = max(10 s, 300 * W) and the
 // divisor D = round(tau / W) the kernel uses as alpha = 1/D once past the
-// Welford phase (docs/design-decisions-cusum-calibration.md §7). tau >= 300 W
+// Welford phase. tau >= 300 W
 // keeps 1/D <= 1/300, so the weight never increases at the n = 300 switch.
 func baselineTau(windowNs uint64) (tauNs, ewmaDiv uint64) {
 	tauNs = max(uint64(10*time.Second), 300*windowNs)

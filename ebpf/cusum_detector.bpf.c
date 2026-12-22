@@ -16,14 +16,13 @@
 //       1 = burst     — running lower CUSUM lower_sum to detect burst drain
 //   - cusum_state holds the CUSUM accumulators, prev_total and the learned
 //     baseline (n, mu, var) — no duplicated flag field.
-//   - The baseline is learned online (docs/design-decisions-cusum-
-//     calibration.md §7): mu/var via Welford (alpha = 1/n, n <= n_welford)
+//   - The baseline is learned online: mu/var via Welford (alpha = 1/n, n <= n_welford)
 //     then EWMA (alpha = 1/ewma_div = W/tau). Onset uses k = sigma and
 //     h_onset = 6 sigma. A window is learned only while quiescent and when
 //     x - mu <= 3 sigma (one-sided gate). A burst held longer than t_max_ns
 //     (= tau) is force-drained (reason = TIMEOUT) and setup re-runs.
 //   - h_drain is derived at the onset transition as h_slack_mult * k_drain
-//     (both arms in the same "slack units" currency — §5-6).
+//     (both arms in the same "slack units" currency).
 //   - Onset and drain transitions are emitted to burst_events (RINGBUF) for
 //     userspace logging, each carrying a change_point_ns backdated to the
 //     start of the window in which the active arm (upper_sum or lower_sum)
@@ -95,8 +94,8 @@ struct cusum_state_t {
 	__s64 lower_sum;    // CUSUM- accumulator (clamped >= 0)
 	__u64 prev_total;   // total bytes at end of previous window
 	__u64 mu_burst;     // burst-level estimate; seeded at onset, used as drain reference
-	__u64 k_drain;      // drain slack; computed at onset = (mu_burst - mu_0) / 2 (design-decisions §4)
-	__u64 h_drain;      // per-burst effective drain threshold; computed at onset = h_drain (static) or h_slack_mult * k_drain (design-decisions §5-6)
+	__u64 k_drain;      // drain slack; computed at onset = (mu_burst - mu_0) / 2
+	__u64 h_drain;      // per-burst effective drain threshold; computed at onset = h_slack_mult * k_drain
 	__u64 accum_start_ns; // ktime of the start of the window in which the active arm (upper_sum pre-onset, lower_sum during a burst) last left zero
 	__u64 n;              // windows learned into the baseline (0 = setup restarts)
 	__u64 mu;             // learned baseline, bytes per window

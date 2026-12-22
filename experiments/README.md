@@ -36,4 +36,4 @@ There is no calibration step: the detector learns mu/sigma online in kernel (30-
 Welford→EWMA with tau = max(10 s, 300·W)). Each onset/drain event and attribution record carries the
 `mu`/`sigma` it was judged against. `run.sh` therefore starts k6 first and the detector once traffic flows, so setup learns
 the steady `SETTLE_S` baseline (4 s, flat). At w100 that leaves only ~5 detection windows before burst 000,
-which exposes the warm-up limitation (design doc §7) rather than an idle cluster. `--sample-windows` + `cmd/baseline-stats` remain for offline analysis.
+which exposes the warm-up limitation rather than an idle cluster. `--sample-windows` + `cmd/baseline-stats` remain for offline analysis.
