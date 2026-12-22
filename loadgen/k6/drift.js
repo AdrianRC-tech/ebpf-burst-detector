@@ -9,6 +9,9 @@
 //   wander : mean-reverting random walk, new knot every WANDER_STEP_S, uniform step of
 //            +-WANDER_STEP_PCT (sd ~ 0.58x that), clamped to +-WANDER_PCT. Seeded, so SEED fully
 //            reproduces the schedule.
+// DRIFT_MODE=ramp replaces all of the above with a plain triangle: linear BASELINE_RATE ->
+// DRIFT_PEAK_RATE over TAIL_S/2, then linear back down (a slow user build-up, e.g. a morning ramp).
+// Wander is ignored in that mode.
 // ramping-arrival-rate interpolates linearly between knots, so there are no step edges. Wander is
 // kept well below the smallest burst we score (+33% staircase step) and changes over seconds, not
 // sub-second, so every detection in this scenario is unambiguously a false positive.
@@ -37,11 +40,15 @@ const TAIL_S = envNum('TAIL_S', 900);
 const PRE_ALLOC_VUS = envNum('PRE_ALLOC_VUS', 400);
 const MAX_VUS = envNum('MAX_VUS', 500);
 const SEED = envNum('SEED', 1339);
+const DRIFT_MODE = __ENV.DRIFT_MODE || 'sine';       // sine (swell + wander) | ramp (linear triangle)
 
 // ── schedule ─────────────────────────────────────────────────────────────────
 
 // Deterministic from SEED: every VU's init context rebuilds the identical list.
 function buildKnots() {
+  if (DRIFT_MODE === 'ramp') {
+    return [{ t: TAIL_S / 2, rate: DRIFT_PEAK_RATE }, { t: TAIL_S, rate: BASELINE_RATE }];
+  }
   const rng = mulberry32(SEED);
   const n = Math.ceil(TAIL_S / WANDER_STEP_S);
   const knots = [];
@@ -89,7 +96,7 @@ let rng = null;
 
 export function setup() {
   const rates = KNOTS.map((k) => k.rate);
-  console.log(`drift: baseline=${BASELINE_RATE}rps peak=${DRIFT_PEAK_RATE}rps settle=${SETTLE_S}s ` +
+  console.log(`drift: mode=${DRIFT_MODE} baseline=${BASELINE_RATE}rps peak=${DRIFT_PEAK_RATE}rps settle=${SETTLE_S}s ` +
     `duration=${TAIL_S}s wander=+-${WANDER_PCT}% step=+-${WANDER_STEP_PCT}% phi=${WANDER_PHI} ` +
     `every ${WANDER_STEP_S}s seed=${SEED} min=${Math.min(...rates)} max=${Math.max(...rates)} target=${TARGET}`);
   // Offered-rate path, seconds after the settle phase ends. Not "plan: NNN" (score_run.py's PLAN_RE).

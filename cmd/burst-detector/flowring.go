@@ -139,6 +139,13 @@ type flowRing struct {
 
 	index   map[cusumFlowKey]int32
 	nextIdx int32
+	// lastSeen[idx] is the newest slot stamp in which index idx held a
+	// non-zero value. Slots leave the ring oldest-stamp first, so idx is
+	// present in some retained slot iff lastSeen[idx] >= slots[0].stampNs:
+	// compaction tests liveness in O(1) per key instead of scanning every
+	// slot. Private to the ring (snapshots never see it), so it is mutated
+	// in place.
+	lastSeen []uint64
 
 	slots []ringSlot // ordered oldest..newest, len <= depth
 }
@@ -187,7 +194,15 @@ func (r *flowRing) poll(stampNs uint64) error {
 	slotValues := make([]flowVal, r.nextIdx)
 	for i, k := range keys {
 		cpuValues := values[i*possibleCPU : (i+1)*possibleCPU]
-		slotValues[r.index[k]] = sumFlowValueAcrossCPUs(cpuValues)
+		idx := r.index[k]
+		v := sumFlowValueAcrossCPUs(cpuValues)
+		slotValues[idx] = v
+		for int(idx) >= len(r.lastSeen) {
+			r.lastSeen = append(r.lastSeen, 0)
+		}
+		if v != (flowVal{}) && stampNs > r.lastSeen[idx] {
+			r.lastSeen[idx] = stampNs
+		}
 	}
 
 	// Insert in sorted position rather than blindly appending: production
@@ -259,51 +274,57 @@ func (r *flowRing) oldest() (snapshot, bool) {
 }
 
 // compactLocked rebuilds the index table (and every retained slot's value
-// array) when more indices are dead — absent from every retained slot —
-// than are live, bounding unbounded growth from connection churn. Must be
-// called with mu held.
+// array) once dead indices (absent from every retained slot) exceed a
+// quarter of the live ones, bounding growth from connection churn. The
+// liveness check runs every poll and is O(index) via lastSeen; the rebuild
+// itself is O(index * depth) but runs only after ~live/4 new flows, so it is
+// amortized. Must be called with mu held.
+//
+// ponytail: threshold 1/4 keeps the index within 1.25x of the live set; the
+// old dead > live trigger let it reach 2x and its per-poll slot scan grew
+// with dead * depth (the long-run daemon user-CPU climb).
 func (r *flowRing) compactLocked() {
-	live := make(map[cusumFlowKey]struct{})
+	if len(r.slots) == 0 {
+		return
+	}
+	oldest := r.slots[0].stampNs
 	dead := 0
-	for k, idx := range r.index {
-		isLive := false
-		for _, s := range r.slots {
-			if int(idx) < len(s.values) && s.values[idx] != (flowVal{}) {
-				isLive = true
-				break
-			}
-		}
-		if isLive {
-			live[k] = struct{}{}
-		} else {
+	for idx := int32(0); idx < r.nextIdx; idx++ {
+		if int(idx) >= len(r.lastSeen) || r.lastSeen[idx] < oldest {
 			dead++
 		}
 	}
-	if dead <= len(live) {
+	live := int(r.nextIdx) - dead
+	if dead*4 <= live || dead == 0 {
 		return
 	}
 
-	newIndex := make(map[cusumFlowKey]int32, len(live))
-	var nextIdx int32
-	for k := range live {
-		newIndex[k] = nextIdx
-		nextIdx++
+	newIndex := make(map[cusumFlowKey]int32, live)
+	remap := make([]int32, r.nextIdx) // old idx -> new idx, -1 if dropped
+	newLastSeen := make([]uint64, 0, live)
+	for k, oldIdx := range r.index {
+		if int(oldIdx) >= len(r.lastSeen) || r.lastSeen[oldIdx] < oldest {
+			remap[oldIdx] = -1
+			continue
+		}
+		remap[oldIdx] = int32(len(newLastSeen))
+		newIndex[k] = int32(len(newLastSeen))
+		newLastSeen = append(newLastSeen, r.lastSeen[oldIdx])
 	}
 
 	newSlots := make([]ringSlot, len(r.slots))
 	for i, s := range r.slots {
-		newValues := make([]flowVal, nextIdx)
-		for k, oldIdx := range r.index {
-			newIdx, stillLive := newIndex[k]
-			if !stillLive || int(oldIdx) >= len(s.values) {
-				continue
+		newValues := make([]flowVal, len(newLastSeen))
+		for oldIdx, v := range s.values {
+			if ni := remap[oldIdx]; ni >= 0 {
+				newValues[ni] = v
 			}
-			newValues[newIdx] = s.values[oldIdx]
 		}
 		newSlots[i] = ringSlot{stampNs: s.stampNs, values: newValues}
 	}
 
 	r.index = newIndex
-	r.nextIdx = nextIdx
+	r.nextIdx = int32(len(newLastSeen))
+	r.lastSeen = newLastSeen
 	r.slots = newSlots
 }

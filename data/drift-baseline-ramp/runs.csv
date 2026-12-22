@@ -1,0 +1,11 @@
+campaign,config_id,cusum_window_size,baseline_rps,peak_rps,burst_window_size,rep,fp_events,n_onset_events,n_drain_events,n_unpaired,n_truncated,scenario_offset_ms,duration_s,n_split,n_early,n_outside
+drift-baseline-ramp,w100_bl2500_p2500_b0,100,2500,2500,0,1,2,1,1,0,0,,604,0,0,1
+drift-baseline-ramp,w100_bl2500_p2500_b0,100,2500,2500,0,2,0,0,0,0,0,,604,0,0,0
+drift-baseline-ramp,w10_bl2500_p2500_b0,10,2500,2500,0,1,0,0,0,0,0,,604,0,0,0
+drift-baseline-ramp,w10_bl2500_p2500_b0,10,2500,2500,0,2,0,0,0,0,0,,604,0,0,0
+drift-baseline-ramp,w25_bl2500_p2500_b0,25,2500,2500,0,1,2,1,1,0,0,,604,0,0,1
+drift-baseline-ramp,w25_bl2500_p2500_b0,25,2500,2500,0,2,0,0,0,0,0,,604,0,0,0
+drift-baseline-ramp,w50_bl2500_p2500_b0,50,2500,2500,0,1,0,0,0,0,0,,604,0,0,0
+drift-baseline-ramp,w50_bl2500_p2500_b0,50,2500,2500,0,2,2,1,1,0,0,,604,0,0,1
+drift-baseline-ramp,w5_bl2500_p2500_b0,5,2500,2500,0,1,8,4,4,0,0,,604,0,0,4
+drift-baseline-ramp,w5_bl2500_p2500_b0,5,2500,2500,0,2,6,3,3,0,0,,604,0,0,3

@@ -1,5 +1,5 @@
 """False alarms per minute on flat 2500 rps burst-free load, per CUSUM window.
-One 15 min rep per bar, annotated with its rate; a 0 means < ~0.2/min (95 %), not a proven zero.
+Reps pooled per bar (15 min each), annotated with the rate; a 0 means < 3/(total minutes) (95 %), not a proven zero.
 
     python plots/FPR.py   ->  figures/FPR/FPR.{svg,pdf}
 """

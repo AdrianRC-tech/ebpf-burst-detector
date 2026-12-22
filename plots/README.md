@@ -12,6 +12,9 @@ python plots/TPR.py                 # figures/TPR/: one per window + TPR_heatmap
 python plots/shortly_gapped_burst_resolution_heatmaps.py  # figures/shortly_gapped_burst_resolution_heatmaps/: one heatmap per gap (50/100/250/400 ms)
 python plots/staircase_detection.py  # figures/staircase_detection/: change-point step bars, ΔIoU heatmap, IoU staircase/flat .tex
 python plots/FPR.py                 # figures/FPR/: false alarms/min per window, flat 2500 rps (data/flat-baseline)
+python plots/FPR_ramp.py            # figures/FPR/FPR_ramp.{tex,svg,pdf}: per-rep alarm counts + alarms/min bars on the linear ramp, detector vs static baseline (data/drift-baseline-ramp/static_replay.csv, from experiments/analysis/replay_static_baseline.py)
+python plots/FPR_ramp_trace.py      # figures/FPR/FPR_ramp_trace_w<ms>.{svg,pdf}: one ramp run over time, learned vs static mu + alarm onsets (data/drift-baseline-ramp/trace_w<ms>_rep01.csv, from replay_static_baseline.py --trace)
+python plots/overhead.py            # figures/overhead/: daemon CPU/RSS over time per snapshot interval + overhead_costs.tex (data/overhead, rebuilt from tmp/runs/overhead-* when present)
 ```
 
 `utils.py` holds the shared style, nested burst-length axis and `with_precision`.

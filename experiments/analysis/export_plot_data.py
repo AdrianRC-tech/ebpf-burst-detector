@@ -12,7 +12,7 @@ from pathlib import Path
 from .load import load, load_runs
 
 BURST = ["1s-gapped-bursts", "50ms-gapped-bursts","100ms-gapped-bursts", "250ms-gapped-bursts", "400ms-gapped-bursts", "staircase_campaign"]
-BASELINE = ["flat-baseline", "drift-baseline"]
+BASELINE = ["flat-baseline", "drift-baseline-ramp"]
 OUT = Path("data")
 
 

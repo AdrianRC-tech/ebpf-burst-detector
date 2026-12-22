@@ -351,3 +351,58 @@ func TestFlowRingAfterReturnsOldestSlotAtOrAfterT(t *testing.T) {
 		}
 	}
 }
+
+// TestFlowRingIndexStaysBoundedUnderChurn models the long-run overhead case:
+// a stable set of live flows plus one short-lived flow per poll (LRU churn).
+// The index must stay near the live set (the old dead > live trigger let it
+// reach 2x, and its per-poll slot scan grew with the dead count), live keys
+// must never be dropped, and a churned key must vanish once its last slot
+// leaves the ring.
+func TestFlowRingIndexStaysBoundedUnderChurn(t *testing.T) {
+	const depth, persistent, polls = 3, 4, 50
+	type entry = struct {
+		key       cusumFlowKey
+		cpuValues []cusumFlowStat
+	}
+	reader := &fakeFlowStatsReader{}
+	for p := 0; p < polls; p++ {
+		var call []entry
+		for k := 0; k < persistent; k++ {
+			call = append(call, entry{key: key(uint32(k + 1)), cpuValues: []cusumFlowStat{{Bytes: uint64(p + 1), Skbs: 1, FirstSeenNs: 1}}})
+		}
+		call = append(call, entry{key: key(uint32(1000 + p)), cpuValues: []cusumFlowStat{{Bytes: 7, Skbs: 1, FirstSeenNs: 1}}})
+		reader.calls = append(reader.calls, call)
+	}
+
+	r := newFlowRing(reader, depth)
+	// live <= persistent + depth churn keys; dead may reach live/4 before a rebuild.
+	maxIdx := int32(persistent + depth + (persistent+depth)/4)
+	for p := 0; p < polls; p++ {
+		stamp := uint64(100 * (p + 1))
+		mustPoll(t, r, stamp, reader)
+		if r.nextIdx > maxIdx {
+			t.Fatalf("poll %d: nextIdx = %d, want <= %d (index must stay near the live set)", p, r.nextIdx, maxIdx)
+		}
+		snap, ok := r.at(stamp)
+		if !ok {
+			t.Fatalf("poll %d: at(%d) ok = false", p, stamp)
+		}
+		for k := 0; k < persistent; k++ {
+			if v, ok := snap.value(key(uint32(k + 1))); !ok || v.bytes != uint64(p+1) {
+				t.Fatalf("poll %d: live key(%d) = %+v, ok = %v, want bytes=%d", p, k+1, v, ok, p+1)
+			}
+		}
+		// The churned key from depth polls ago is in no retained slot.
+		if p >= depth {
+			if _, ok := snap.value(key(uint32(1000 + p - depth))); ok {
+				t.Fatalf("poll %d: churned key(%d) still present after its slot left the ring", p, 1000+p-depth)
+			}
+		}
+		// The oldest retained slot still resolves its own churned key.
+		if oldest, ok := r.oldest(); ok && p >= depth-1 {
+			if v, ok := oldest.value(key(uint32(1000 + p - depth + 1))); !ok || v.bytes != 7 {
+				t.Fatalf("poll %d: oldest slot lost its churned key: %+v, ok = %v", p, v, ok)
+			}
+		}
+	}
+}
