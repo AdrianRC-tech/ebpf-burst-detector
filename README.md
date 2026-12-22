@@ -11,9 +11,9 @@ BPF-MBD only observes: it never drops or modifies packets. It does not measure e
 
 ![BPF-MBD architecture](docs/diagrams/BPF-MBD-architecture.png)
 
-1. Two chained eBPF programs on every pod's netkit network device count ingress bytes, node-wide and per flow. Pods are discovered automatically as they come and go.
-2. A kernel timer computes the bytes received in each window and compares them with the learned mean (μ) and standard deviation (σ). The first 30 windows only learn the baseline; detection starts after that.
-3. The daemon keeps a short history of per-flow counters. When a burst drains, it subtracts the snapshots around the burst and ranks the flows by bytes.
+1. **Measurement.** Two chained eBPF programs on every pod's netkit network device count ingress bytes, node-wide and per flow. Pods are discovered automatically as they come and go. ([diagram](docs/diagrams/BPF-MBD-measurement.png))
+2. **Detection.** A kernel timer computes the bytes received in each window and compares them with the learned mean (μ) and standard deviation (σ). The first 30 windows only learn the baseline; detection starts after that. ([diagram](docs/diagrams/BPF-MBD-detection.png))
+3. **Characterization.** The daemon keeps a short history of per-flow counters. When a burst drains, it subtracts the snapshots around the burst and ranks the flows by bytes. ([diagram](docs/diagrams/BPF-MBD-characterization.png))
 
 ## Requirements
 
