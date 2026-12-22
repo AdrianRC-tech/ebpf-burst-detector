@@ -9,6 +9,9 @@ GRACE_S=${GRACE_S:-3}      # after k6 ends: > window + drain horizon
 SETTLE_BETWEEN_S=${SETTLE_BETWEEN_S:-10}
 TAIL_S=${TAIL_S:-0}        # quiescent tail after the last burst; set e.g. 300 with N_BURSTS=0 for the FPR campaign
 K6_SCRIPT=${K6_SCRIPT:-loadgen/k6/bursts.js}   # drift.js = burst-free drifting baseline (same SETTLE_S + TAIL_S contract)
+OVERHEAD=${OVERHEAD:-0}   # 1 = run experiments/collect_overhead.sh alongside (needs sudo)
+SNAPSHOT_INTERVAL=${SNAPSHOT_INTERVAL:-}   # empty = the window (default); e.g. 50ms for overhead-long
+SAMPLE_WINDOWS=${SAMPLE_WINDOWS:-0}   # 1 = detector also writes per-window byte samples to windows.csv (offline replay)
 BPF_DIR=/sys/fs/bpf/burst-detector
 
 CONF=${1:?usage: $0 <conf> --campaign NAME [--reps N] [--score]}; shift
@@ -22,6 +25,11 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$CAMPAIGN" ] || { echo "--campaign is required" >&2; exit 2; }
+if [ "$OVERHEAD" = 1 ]; then
+  sudo -v || exit 1
+  # Keep the sudo timestamp fresh across long campaigns; exits with this script.
+  ( while kill -0 $$ 2>/dev/null; do sudo -n true; sleep 60; done ) &
+fi
 
 # Command-line env overrides win over the conf file.
 OVERRIDES=""
@@ -32,6 +40,7 @@ done
 source "$CONF"
 while IFS='=' read -r k v; do [ -n "$k" ] && printf -v "$k" %s "$v"; done <<<"$OVERRIDES"
 N_STEPS=${N_STEPS:-1}   # >1 = stepped bursts (bursts.js); confs don't set it
+SNAPSHOT_INTERVAL=${SNAPSHOT_INTERVAL:-$WINDOW}
 
 WINDOW_MS=${WINDOW%ms}
 PEAK=$((BASELINE_RATE + BURSTY_WINDOW_RPS))
@@ -51,7 +60,8 @@ cleanup() {
   fi
   nx rm -rf "$BPF_DIR" >/dev/null 2>&1 || true
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM   # exit (EXIT trap still cleans up); a bare INT trap resumes the script
 
 one_run() {
   local n=1
@@ -62,7 +72,7 @@ one_run() {
   cleanup   # no stale daemon / pinned maps from a previous run
 
   {
-    for v in WINDOW BASELINE_RATE BURSTY_WINDOW_RPS BURSTY_WINDOW_SIZE_MS N_BURSTS N_STEPS GAP_S SETTLE_S TAIL_S TARGET K6_SCRIPT; do
+    for v in WINDOW BASELINE_RATE BURSTY_WINDOW_RPS BURSTY_WINDOW_SIZE_MS N_BURSTS N_STEPS GAP_S SETTLE_S TAIL_S TARGET K6_SCRIPT OVERHEAD SNAPSHOT_INTERVAL; do
       echo "$v=${!v}"
     done
     echo "CAMPAIGN=$CAMPAIGN"; echo "CONFIG_ID=$CONFIG_ID"; echo "CONF=$CONF"
@@ -83,17 +93,24 @@ one_run() {
   for _ in $(seq 200); do grep -q scenario_start "$RUN/k6.log" 2>/dev/null && break; sleep 0.05; done
   grep -q scenario_start "$RUN/k6.log" || { echo "k6 did not start" >&2; kill "$k6_pid"; exit 1; }
 
+  local node_run="/tmp/ebpf-burst-detector/runs/$CAMPAIGN/$CONFIG_ID/$rep"
+  local sample_args=()
+  if [ "$SAMPLE_WINDOWS" = 1 ]; then sample_args=(-sample-windows -sample-csv "$node_run/windows.csv"); fi
   docker exec -d "$NODE" /usr/local/bin/burst-detector -window "$WINDOW" \
-    -snapshot-interval "$WINDOW" \
-    -attribution-out "/tmp/ebpf-burst-detector/runs/$CAMPAIGN/$CONFIG_ID/$rep/attribution.ndjson"
+    -snapshot-interval "$SNAPSHOT_INTERVAL" "${sample_args[@]}" \
+    -attribution-out "$node_run/attribution.ndjson"
   # Created empty at startup, so wait for existence, not content.
   for _ in $(seq 100); do [ -e "$RUN/attribution.ndjson" ] && break; sleep 0.05; done
   [ -e "$RUN/attribution.ndjson" ] || { echo "detector did not create attribution.ndjson" >&2; kill "$k6_pid"; exit 1; }
   echo "DETECTOR_ARMED_UTC=$(date -u +%FT%T.%NZ)" >>"$RUN/meta.env"
+  local ov_pid=""
+  if [ "$OVERHEAD" = 1 ]; then sudo experiments/collect_overhead.sh "$RUN" & ov_pid=$!; fi
 
   wait "$k6_pid"
 
   sleep "$GRACE_S"
+  # Stop the collector before cleanup kills the daemon, so the last sample still sees it.
+  if [ -n "$ov_pid" ]; then touch "$RUN/overhead.stop"; wait "$ov_pid" || true; fi
   cleanup
   if [ "$SCORE" = 1 ]; then python3 experiments/analysis/score_run.py "$RUN"; fi
   echo "$RUN"
