@@ -156,7 +156,9 @@ struct {
 // returns a pointer to the CURRENT CPU's slot only. To sum all CPUs from a
 // timer callback (which runs on some arbitrary CPU), we must enumerate them
 // with bpf_map_lookup_percpu_elem. bpf_loop bounds the iteration for the
-// verifier; lookups past nr_possible_cpus return NULL and contribute zero.
+// verifier; the first lookup past the last CPU returns NULL and stops the loop
+// (a non-zero callback return ends bpf_loop), so a tick costs nr_cpus helper
+// calls instead of MAX_CPUS.
 
 #define MAX_CPUS 256
 
@@ -168,8 +170,9 @@ static long sum_cb(__u32 cpu, struct sum_ctx *ctx)
 {
 	__u32 zero = 0;
 	__u64 *slot = bpf_map_lookup_percpu_elem(&node_ingr_bytes, &zero, cpu);
-	if (slot)
-		ctx->total += *slot;
+	if (!slot)
+		return 1;   // past the last CPU: stop bpf_loop
+	ctx->total += *slot;
 	return 0;
 }
 
