@@ -443,8 +443,7 @@ CLAUDE.md
 /burst-detector
 
 # Specs
-docs/superpowers/specs/
-docs/*
+docs/superpowers/
 
 # Burst Detector — generated artifacts
 ## bpf2go output (counter, flow, cusum prefixes)
